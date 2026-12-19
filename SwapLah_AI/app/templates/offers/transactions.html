@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block title %}Transaction History | SwapLah AI{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Transaction History</h1>
+
+{# ── Loading state ── #}
+<div id="loading" class="text-muted py-5 text-center">Loading your transactions…</div>
+
+{# ── Empty state (US-32 AC5: exact copy from the API's own message field) ── #}
+<div id="empty" class="text-center py-5 d-none">
+  <p id="empty-message" class="text-muted mb-3">You have no completed transactions yet.</p>
+  <a href="/listings" class="btn btn-primary">Browse the marketplace</a>
+</div>
+
+{# ── Generic error state ── #}
+<div id="error" class="alert alert-danger d-none" role="alert"></div>
+
+{# ── Transactions table (AC3: buyer view, AC4: seller view — one shared page) ── #}
+<div id="transactions-wrap" class="table-responsive d-none">
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th scope="col">Listing</th>
+        <th scope="col">Role</th>
+        <th scope="col">Counterparty</th>
+        <th scope="col">Deal</th>
+        <th scope="col">Type</th>
+        <th scope="col">Status</th>
+        <th scope="col">Date</th>
+        <th scope="col"></th>
+      </tr>
+    </thead>
+    <tbody id="transactions-body"></tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function show(id) { document.getElementById(id).classList.remove('d-none'); }
+  function hide(id) { document.getElementById(id).classList.add('d-none'); }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  // US-23 AC8: deal type must clearly read as price ("sale") or swap.
+  function dealSummary(txn) {
+    if (txn.transaction_type === 'swap') {
+      return 'Swap: ' + escapeHtml(txn.swap_listing_title || 'an item');
+    }
+    return '$' + Number(txn.amount).toFixed(2);
+  }
+
+  function renderTransactions(transactions, emptyMessage) {
+    hide('loading');
+    if (!transactions.length) {
+      if (emptyMessage) {
+        document.getElementById('empty-message').textContent = emptyMessage;
+      }
+      show('empty');
+      return;
+    }
+
+    const tbody = document.getElementById('transactions-body');
+    tbody.innerHTML = transactions.map((txn) => {
+      // AC3/AC4: the viewer is either the buyer or the seller in this deal —
+      // "Counterparty" always shows the *other* party (AC9: name only, no
+      // email/contact — this page only exposes what the API already returns).
+      const isBuyer = txn.role === 'buyer';
+      const roleBadge = isBuyer ? 'text-bg-info' : 'text-bg-primary';
+      const counterparty = isBuyer ? txn.seller_name : txn.buyer_name;
+      const date = txn.transaction_date ? txn.transaction_date.slice(0, 10) : '';
+      // Reviews epic: a finalised deal can be reviewed (US-29 form page).
+      const reviewable = ['completed', 'accepted'].includes(String(txn.status).toLowerCase());
+      // US-43 AC2: status shown clearly (PENDING/COMPLETED/CANCELLED) — the
+      // stored value stays lowercase (other epics assert its exact casing),
+      // this is a display-only uppercase via CSS text-transform.
+      return `
+        <tr>
+          <td><a href="/listings/${txn.listing_id}">${escapeHtml(txn.listing_title)}</a></td>
+          <td><span class="badge ${roleBadge}">${escapeHtml(txn.role)}</span></td>
+          <td>${escapeHtml(counterparty)}</td>
+          <td>${dealSummary(txn)}</td>
+          <td>${escapeHtml(txn.transaction_type)}</td>
+          <td><span class="badge text-bg-success text-uppercase">${escapeHtml(txn.status)}</span></td>
+          <td>${escapeHtml(date)}</td>
+          <td class="text-nowrap"><a href="/transactions/${txn.id}">Details</a>${
+            reviewable ? ` · <a href="/transactions/${txn.id}/review">Leave Review</a>` : ''
+          }</td>
+        </tr>`;
+    }).join('');
+    show('transactions-wrap');
+  }
+
+  async function loadTransactions() {
+    let resp;
+    try {
+      resp = await fetch('/api/transactions');
+    } catch (e) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent = 'Could not load your transactions. Please try again.';
+      return;
+    }
+
+    if (resp.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    if (!resp.ok) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent = 'Something went wrong loading your transactions.';
+      return;
+    }
+
+    const data = await resp.json();
+    renderTransactions(data.transactions, data.message);
+  }
+
+  loadTransactions();
+</script>
+{% endblock %}

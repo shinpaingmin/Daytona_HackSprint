@@ -1,0 +1,12 @@
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+*.db*
+uploads/*
+!uploads/seed_*.svg
+*.log
+
+/Daytona_HackSprint/

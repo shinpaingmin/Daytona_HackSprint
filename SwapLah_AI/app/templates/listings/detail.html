@@ -1,0 +1,515 @@
+{% extends 'base.html' %}
+{% block title %}Listing Details | SwapLah AI{% endblock %}
+{% block head %}
+<style>
+  .detail-img   { width: 100%; max-height: 420px; object-fit: contain; background: #f1f3f5; }
+  .detail-price { font-size: 1.75rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="/listings" class="btn btn-link px-0 mb-3">&larr; Back to listings</a>
+
+{# ── Loading state (AC1) ── #}
+<div id="loading" class="text-muted py-5 text-center">Loading listing…</div>
+
+{# ── Not found state (AC2/AC3) ── #}
+<div id="not-found" class="text-center py-5 d-none">
+  <h1 class="h3">Listing not found</h1>
+  <p class="text-muted">This listing may have been removed or never existed.</p>
+  <a href="/listings" class="btn btn-outline-primary">Browse other listings</a>
+</div>
+
+{# ── Generic error state ── #}
+<div id="error" class="alert alert-danger d-none" role="alert"></div>
+
+{# ── Report confirmation ── #}
+<div id="report-success" class="alert alert-success d-none" role="alert"></div>
+
+{# ── Offer confirmation (US-02/US-03) ── #}
+<div id="offer-success" class="alert alert-success d-none" role="alert"></div>
+
+{# ── Listing details (AC1) ── #}
+<div id="detail" class="row g-4 d-none">
+  <div class="col-12 col-lg-7">
+    <img id="d-image" class="detail-img rounded border" alt="">
+    <div id="d-image-fallback"
+         class="detail-img rounded border d-none align-items-center justify-content-center text-muted">
+      No image available
+    </div>
+  </div>
+  <div class="col-12 col-lg-5">
+    <h1 id="d-title" class="h3 mb-2"></h1>
+    <p id="d-price" class="detail-price fw-bold text-success mb-3"></p>
+    <p class="mb-3">
+      <span id="d-category" class="badge text-bg-secondary"></span>
+      <span id="d-condition" class="badge text-bg-info"></span>
+    </p>
+
+    <h2 class="h6 text-uppercase text-muted">Description</h2>
+    <p id="d-description" class="mb-4" style="white-space: pre-wrap;"></p>
+
+    {# ── Seller Information card (UI requirement) ── #}
+    <div class="card">
+      <div class="card-body">
+        <h2 class="h6 card-title text-uppercase text-muted mb-3">Seller Information</h2>
+        <p class="mb-1"><strong>Name:</strong> <span id="s-name"></span></p>
+        <p class="mb-1"><strong>Email:</strong> <a id="s-email" href="#"></a></p>
+        <p class="mb-0"><strong>Contact:</strong> <span id="s-contact"></span></p>
+        {# Reviews epic (US-10/US-49): the seller's trust page. #}
+        <p class="mb-0 mt-2"><a id="s-profile-link" href="#" class="d-none">View seller ratings &amp; reviews &rarr;</a></p>
+      </div>
+    </div>
+
+    {# ── Make an offer (US-02/US-03). Hidden for the owner. ── #}
+    <button id="offer-btn" type="button" class="btn btn-primary btn-sm mt-3 d-none"
+            data-bs-toggle="modal" data-bs-target="#offerModal">
+      Make an Offer
+    </button>
+
+    {# ── Report inappropriate listing (US-15). Hidden for the owner. ── #}
+    <button id="report-btn" type="button" class="btn btn-outline-danger btn-sm mt-3 d-none"
+            data-bs-toggle="modal" data-bs-target="#reportModal">
+      &#9873; Report this listing
+    </button>
+  </div>
+</div>
+
+{# ── Manage Offers (US-12/US-13/US-22). Owner-only. ── #}
+<div id="manage-offers" class="mt-4 d-none">
+  <h2 class="h5">Manage Offers</h2>
+  <div id="offers-loading" class="text-muted">Loading offers…</div>
+  <div id="offers-empty" class="text-muted d-none">No pending offers yet.</div>
+  <div id="offers-error" class="alert alert-danger d-none" role="alert"></div>
+  <div id="offers-list" class="d-none"></div>
+</div>
+
+{# ── Report modal (US-15): Reason dropdown + Description ── #}
+<div class="modal fade" id="reportModal" tabindex="-1" aria-labelledby="reportModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="reportModalLabel">Report Listing</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="report-form" novalidate>
+        <div class="modal-body">
+          <div id="report-error" class="alert alert-danger d-none" role="alert"></div>
+          <div class="mb-3">
+            <label for="report-reason" class="form-label">Reason</label>
+            <select id="report-reason" class="form-select" required>
+              <option value="" selected disabled>Choose a reason…</option>
+              <option>Spam</option>
+              <option>Inappropriate Content</option>
+              <option>Fraud</option>
+              <option>Misleading Information</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="report-description" class="form-label">Description</label>
+            <textarea id="report-description" class="form-control" rows="4" required
+                      placeholder="Tell us what's wrong with this listing…"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="report-submit">Submit report</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ── Make an offer modal (US-02 price offer / US-03 swap offer) ── #}
+<div class="modal fade" id="offerModal" tabindex="-1" aria-labelledby="offerModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="offerModalLabel">Make an Offer</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="offer-form" novalidate>
+        <div class="modal-body">
+          <div id="offer-error" class="alert alert-danger d-none" role="alert"></div>
+
+          <div class="mb-3">
+            <label class="form-label d-block">Offer type</label>
+            <div class="btn-group" role="group" aria-label="Offer type">
+              <input type="radio" class="btn-check" name="offer-type" id="offer-type-price"
+                     value="price" checked>
+              <label class="btn btn-outline-primary" for="offer-type-price">Price offer</label>
+              <input type="radio" class="btn-check" name="offer-type" id="offer-type-swap"
+                     value="swap">
+              <label class="btn btn-outline-primary" for="offer-type-swap">Swap offer</label>
+            </div>
+          </div>
+
+          <div class="mb-3" id="price-field">
+            <label for="offer-price" class="form-label">Your proposed price ($)</label>
+            <input type="number" min="0.01" step="0.01" id="offer-price" class="form-control">
+          </div>
+
+          <div class="mb-3 d-none" id="swap-field">
+            <label for="offer-swap-listing" class="form-label">Item you're offering in swap</label>
+            <select id="offer-swap-listing" class="form-select">
+              <option value="" selected disabled>Choose one of your listings…</option>
+            </select>
+            <div id="swap-empty-hint" class="form-text text-danger d-none">
+              You need at least one active listing of your own to propose a swap.
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="offer-submit">Submit offer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Listing id + current user id injected by the server. Parsed from JSON
+  // strings so the values drop in without tripping the editor's JS parser.
+  const LISTING_ID = JSON.parse('{{ listing_id | tojson | safe }}');
+  const CURRENT_USER_ID = JSON.parse('{{ current_user_id | tojson | safe }}');
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  function show(id) { document.getElementById(id).classList.remove('d-none'); }
+  function hide(id) { document.getElementById(id).classList.add('d-none'); }
+
+  function formatPrice(listing) {
+    if (listing.price_type === 'free') return 'Free';
+    if (listing.price_type === 'swap') return 'Swap Only';
+    return '$' + Number(listing.price).toFixed(2);
+  }
+
+  function renderListing(listing) {
+    document.getElementById('d-title').textContent = listing.title;
+    document.getElementById('d-price').textContent = formatPrice(listing);
+    document.getElementById('d-category').textContent = listing.category;
+    document.getElementById('d-condition').textContent = listing.condition;
+    document.getElementById('d-description').textContent = listing.description;
+
+    // Image with graceful fallback when the file is missing.
+    const img = document.getElementById('d-image');
+    const fallback = document.getElementById('d-image-fallback');
+    if (listing.image) {
+      const url = /^https?:\/\//i.test(listing.image)
+        ? listing.image
+        : '/uploads/' + encodeURIComponent(listing.image);
+      img.alt = listing.title;
+      img.onerror = () => {
+        img.classList.add('d-none');
+        fallback.classList.remove('d-none');
+        fallback.classList.add('d-flex');
+      };
+      img.src = url;
+    } else {
+      img.classList.add('d-none');
+      fallback.classList.remove('d-none');
+      fallback.classList.add('d-flex');
+    }
+
+    const seller = listing.seller || {};
+    document.getElementById('s-name').textContent = seller.display_name || '—';
+    document.getElementById('s-contact').textContent = seller.contact_number || '—';
+    // Reviews epic: link the seller's name card to their ratings profile.
+    if (listing.seller_id) {
+      const profileLink = document.getElementById('s-profile-link');
+      profileLink.href = '/users/' + listing.seller_id + '/profile';
+      profileLink.classList.remove('d-none');
+    }
+    const emailEl = document.getElementById('s-email');
+    if (seller.email) {
+      emailEl.textContent = seller.email;
+      emailEl.href = 'mailto:' + seller.email;
+    } else {
+      emailEl.textContent = '—';
+      emailEl.removeAttribute('href');
+    }
+
+    // Show the Report button only to a signed-in user who is not the seller
+    // (the API rejects reporting your own listing with 403).
+    if (CURRENT_USER_ID !== null && listing.seller_id !== CURRENT_USER_ID) {
+      document.getElementById('report-btn').classList.remove('d-none');
+    }
+
+    // US-02/03: only a non-owner can make an offer on this listing.
+    if (CURRENT_USER_ID !== null && listing.seller_id !== CURRENT_USER_ID) {
+      document.getElementById('offer-btn').classList.remove('d-none');
+    }
+
+    // US-12/13/22: only the owner manages offers on their own listing.
+    if (CURRENT_USER_ID !== null && listing.seller_id === CURRENT_USER_ID) {
+      loadOffersForOwner();
+    }
+
+    hide('loading');
+    show('detail');
+  }
+
+  // ── US-15: submit an inappropriate-listing report ──
+  const reportForm = document.getElementById('report-form');
+  reportForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errBox = document.getElementById('report-error');
+    const submitBtn = document.getElementById('report-submit');
+    errBox.classList.add('d-none');
+
+    const reason = document.getElementById('report-reason').value;
+    const description = document.getElementById('report-description').value.trim();
+    if (!reason || !description) {
+      errBox.textContent = 'Please choose a reason and add a description.';
+      errBox.classList.remove('d-none');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    try {
+      const resp = await fetch('/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listing_id: LISTING_ID, reason, description }),
+      });
+      if (resp.status === 401) { window.location.href = '/login'; return; }
+
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        errBox.textContent = body.error || 'Could not submit your report.';
+        errBox.classList.remove('d-none');
+        submitBtn.disabled = false;
+        return;
+      }
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('reportModal')).hide();
+      reportForm.reset();
+      submitBtn.disabled = false;
+      const ok = document.getElementById('report-success');
+      ok.textContent = body.message || 'Report submitted. Thank you.';
+      ok.classList.remove('d-none');
+    } catch (err) {
+      errBox.textContent = 'Could not reach the server. Please try again.';
+      errBox.classList.remove('d-none');
+      submitBtn.disabled = false;
+    }
+  });
+
+  // ── US-02/US-03: make a price or swap offer ──
+  const priceField = document.getElementById('price-field');
+  const swapField = document.getElementById('swap-field');
+
+  document.querySelectorAll('input[name="offer-type"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      const isSwap = document.getElementById('offer-type-swap').checked;
+      priceField.classList.toggle('d-none', isSwap);
+      swapField.classList.toggle('d-none', !isSwap);
+    });
+  });
+
+  // Lazily populate the swap dropdown with the buyer's own active listings
+  // the first time they open the modal (their own listing isn't in this
+  // list unless they are, unusually, also the seller — CURRENT_USER_ID
+  // already can't be the seller here since the button is owner-hidden).
+  document.getElementById('offer-btn').addEventListener('click', async () => {
+    const select = document.getElementById('offer-swap-listing');
+    try {
+      const resp = await fetch('/api/listings');
+      if (!resp.ok) return;
+      const listings = await resp.json();
+      const mine = (Array.isArray(listings) ? listings : listings.listings || [])
+        .filter((l) => l.seller_id === CURRENT_USER_ID);
+      select.innerHTML = '<option value="" selected disabled>Choose one of your listings…</option>'
+        + mine.map((l) => `<option value="${l.id}">${escapeHtml(l.title)}</option>`).join('');
+      document.getElementById('swap-empty-hint').classList.toggle('d-none', mine.length > 0);
+    } catch (e) {
+      // Left as the placeholder option; submitting will surface the real error.
+    }
+  }, { once: true });
+
+  const offerForm = document.getElementById('offer-form');
+  offerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errBox = document.getElementById('offer-error');
+    const submitBtn = document.getElementById('offer-submit');
+    errBox.classList.add('d-none');
+
+    const isSwap = document.getElementById('offer-type-swap').checked;
+    const payload = { listing_id: LISTING_ID, offer_type: isSwap ? 'swap' : 'price' };
+
+    if (isSwap) {
+      const swapListingId = document.getElementById('offer-swap-listing').value;
+      if (!swapListingId) {
+        errBox.textContent = 'Please choose an item to offer in the swap.';
+        errBox.classList.remove('d-none');
+        return;
+      }
+      payload.swap_listing_id = Number(swapListingId);
+    } else {
+      const price = document.getElementById('offer-price').value;
+      if (!price || Number(price) <= 0) {
+        errBox.textContent = 'Please enter a valid proposed price.';
+        errBox.classList.remove('d-none');
+        return;
+      }
+      payload.proposed_price = Number(price);
+    }
+
+    submitBtn.disabled = true;
+    try {
+      const resp = await fetch('/api/offers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (resp.status === 401) { window.location.href = '/login'; return; }
+
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        errBox.textContent = body.error || 'Could not submit your offer.';
+        errBox.classList.remove('d-none');
+        submitBtn.disabled = false;
+        return;
+      }
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('offerModal')).hide();
+      offerForm.reset();
+      priceField.classList.remove('d-none');
+      swapField.classList.add('d-none');
+      submitBtn.disabled = false;
+      const ok = document.getElementById('offer-success');
+      ok.textContent = body.message || 'Offer submitted.';
+      ok.classList.remove('d-none');
+    } catch (err) {
+      errBox.textContent = 'Could not reach the server. Please try again.';
+      errBox.classList.remove('d-none');
+      submitBtn.disabled = false;
+    }
+  });
+
+  // ── US-12/13/22: owner manages pending offers on this listing ──
+  function offerDescription(offer) {
+    if (offer.offer_type === 'swap') {
+      return 'Swap for: ' + escapeHtml(offer.swap_listing_title || 'their item');
+    }
+    return '$' + Number(offer.price_offer).toFixed(2);
+  }
+
+  function renderOwnerOffers(offers) {
+    hide('offers-loading');
+    const emptyEl = document.getElementById('offers-empty');
+    const listEl = document.getElementById('offers-list');
+    if (!offers.length) {
+      emptyEl.classList.remove('d-none');
+      listEl.classList.add('d-none');
+      listEl.innerHTML = '';
+      return;
+    }
+    emptyEl.classList.add('d-none');
+    listEl.classList.remove('d-none');
+    listEl.innerHTML = offers.map((offer) => `
+      <div class="card mb-2" data-offer-id="${offer.id}">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div><strong>${escapeHtml(offer.buyer_name)}</strong> — ${offerDescription(offer)}</div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-success btn-sm" data-action="accept" data-offer-id="${offer.id}">
+              Accept
+            </button>
+            <button class="btn btn-outline-danger btn-sm" data-action="reject" data-offer-id="${offer.id}">
+              Reject
+            </button>
+          </div>
+        </div>
+      </div>`).join('');
+  }
+
+  async function loadOffersForOwner() {
+    document.getElementById('manage-offers').classList.remove('d-none');
+    try {
+      const resp = await fetch('/api/offers/listing/' + LISTING_ID);
+      if (resp.status === 401) { window.location.href = '/login'; return; }
+      if (!resp.ok) {
+        hide('offers-loading');
+        show('offers-error');
+        document.getElementById('offers-error').textContent = 'Could not load offers for this listing.';
+        return;
+      }
+      const data = await resp.json();
+      renderOwnerOffers(data.offers);
+    } catch (e) {
+      hide('offers-loading');
+      show('offers-error');
+      document.getElementById('offers-error').textContent = 'Could not reach the server.';
+    }
+  }
+
+  // Event delegation: the offer cards are re-rendered on every refresh, so
+  // one listener on the static container handles every Accept/Reject click.
+  document.getElementById('offers-list').addEventListener('click', async (event) => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    const { action, offerId } = btn.dataset;
+    if (!confirm(`${action === 'accept' ? 'Accept' : 'Reject'} this offer?`)) return;
+
+    btn.disabled = true;
+    try {
+      const resp = await fetch(`/api/offers/${offerId}/${action}`, { method: 'PUT' });
+      if (resp.status === 401) { window.location.href = '/login'; return; }
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        alert(body.error || `Could not ${action} this offer.`);
+        btn.disabled = false;
+        return;
+      }
+      loadOffersForOwner();
+    } catch (e) {
+      alert('Could not reach the server. Please try again.');
+      btn.disabled = false;
+    }
+  });
+
+  async function loadListing() {
+    let resp;
+    try {
+      resp = await fetch('/api/listings/' + LISTING_ID);
+    } catch (e) {
+      hide('loading');
+      const err = document.getElementById('error');
+      err.textContent = 'Could not load the listing. Please try again.';
+      show('error');
+      return;
+    }
+
+    // AC4: session expired mid-view → send the user to log in.
+    if (resp.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    // AC2/AC3: missing or soft-deleted listing → not-found message, no data.
+    if (resp.status === 404) {
+      hide('loading');
+      show('not-found');
+      return;
+    }
+    if (!resp.ok) {
+      hide('loading');
+      const err = document.getElementById('error');
+      err.textContent = 'Something went wrong loading this listing.';
+      show('error');
+      return;
+    }
+
+    renderListing(await resp.json());
+  }
+
+  loadListing();
+</script>
+{% endblock %}

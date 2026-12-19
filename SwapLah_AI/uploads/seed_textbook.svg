@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" width="400" height="320" role="img" aria-label="Engineering Maths Textbook">
+  <rect width="400" height="320" fill="#e8f0fe"/>
+  <g transform="translate(200 140)">
+    <rect x="-70" y="-90" width="140" height="180" rx="6" fill="#1a73e8"/>
+    <rect x="-70" y="-90" width="20" height="180" rx="6" fill="#1558b0"/>
+    <rect x="-40" y="-60" width="90" height="10" rx="3" fill="#ffffff" opacity="0.9"/>
+    <rect x="-40" y="-40" width="70" height="8" rx="3" fill="#ffffff" opacity="0.7"/>
+    <text x="5" y="30" font-family="Georgia, serif" font-size="46" fill="#ffffff" text-anchor="middle">∑</text>
+  </g>
+  <text x="200" y="285" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="600" fill="#202124" text-anchor="middle">Maths Textbook</text>
+</svg>

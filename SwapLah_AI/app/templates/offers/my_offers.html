@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}My Offers | SwapLah AI{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">My Offers</h1>
+
+{# ── Loading state ── #}
+<div id="loading" class="text-muted py-5 text-center">Loading your offers…</div>
+
+{# ── Empty state (US-33 AC8: exact copy from the API's own message field) ── #}
+<div id="empty" class="text-center py-5 d-none">
+  <p id="empty-message" class="text-muted mb-3">You have not submitted any offers yet.</p>
+  <a href="/listings" class="btn btn-primary">Browse the marketplace</a>
+</div>
+
+{# ── Generic error state ── #}
+<div id="error" class="alert alert-danger d-none" role="alert"></div>
+
+{# ── Offers table (US-33 AC2: listing, seller, type, offer detail, status, date) ── #}
+<div id="offers-wrap" class="table-responsive d-none">
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th scope="col">Listing</th>
+        <th scope="col">Seller</th>
+        <th scope="col">Type</th>
+        <th scope="col">Offer</th>
+        <th scope="col">Status</th>
+        <th scope="col">Submitted</th>
+      </tr>
+    </thead>
+    <tbody id="offers-body"></tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function show(id) { document.getElementById(id).classList.remove('d-none'); }
+  function hide(id) { document.getElementById(id).classList.add('d-none'); }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  // US-22 AC4: a rejected offer must be clearly visible here alongside
+  // pending/accepted ones — status is rendered as a plain colour-coded badge.
+  const STATUS_BADGES = {
+    pending: 'text-bg-warning',
+    accepted: 'text-bg-success',
+    rejected: 'text-bg-danger',
+  };
+
+  // US-33 AC4: swap item details (title/condition/category), not just its id.
+  function offerSummary(offer) {
+    if (offer.offer_type === 'swap') {
+      const parts = [offer.swap_listing_title, offer.swap_listing_condition, offer.swap_listing_category]
+        .filter(Boolean).join(' — ');
+      return 'Swap: ' + escapeHtml(parts || 'an item you offered');
+    }
+    return '$' + Number(offer.price_offer).toFixed(2);
+  }
+
+  function offerTypeLabel(offer) {
+    return offer.offer_type === 'swap' ? 'Swap' : 'Price';
+  }
+
+  function renderOffers(offers, emptyMessage) {
+    hide('loading');
+    if (!offers.length) {
+      if (emptyMessage) {
+        document.getElementById('empty-message').textContent = emptyMessage;
+      }
+      show('empty');
+      return;
+    }
+
+    const tbody = document.getElementById('offers-body');
+    tbody.innerHTML = offers.map((offer) => {
+      const badgeClass = STATUS_BADGES[offer.status] || 'text-bg-secondary';
+      const date = offer.created_at ? offer.created_at.slice(0, 10) : '';
+      return `
+        <tr>
+          <td><a href="/listings/${offer.listing_id}">${escapeHtml(offer.listing_title)}</a></td>
+          <td>${escapeHtml(offer.seller_name)}</td>
+          <td>${offerTypeLabel(offer)}</td>
+          <td>${offerSummary(offer)}</td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(offer.status)}</span></td>
+          <td>${escapeHtml(date)}</td>
+        </tr>`;
+    }).join('');
+    show('offers-wrap');
+  }
+
+  async function loadMyOffers() {
+    let resp;
+    try {
+      resp = await fetch('/api/offers/mine');
+    } catch (e) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent = 'Could not load your offers. Please try again.';
+      return;
+    }
+
+    if (resp.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    if (!resp.ok) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent = 'Something went wrong loading your offers.';
+      return;
+    }
+
+    const data = await resp.json();
+    renderOffers(data.offers, data.message);
+  }
+
+  loadMyOffers();
+</script>
+{% endblock %}

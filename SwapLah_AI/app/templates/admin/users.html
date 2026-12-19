@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Users · Admin | SwapLah AI{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">User Management</h1>
+
+{# Plain-form fallback outcome (JS-off path flashes here after a redirect). #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">
+      {{ message }}
+    </div>
+  {% endfor %}
+{% endwith %}
+
+{# JS enhancement writes any in-place action error here (US-48 mirrors AC6). #}
+<div id="admin-error" class="alert alert-danger d-none" role="alert"></div>
+
+{% if users %}
+<div class="table-responsive">
+  <table class="table align-middle" id="users-table">
+    <thead>
+      <tr>
+        <th>Student ID</th>
+        <th>Display Name</th>
+        <th>Email</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+      <tr data-user-row data-user-id="{{ u.id }}">
+        <td class="user-student-id">{{ u.student_id }}</td>
+        <td class="user-display-name">{{ u.display_name }}</td>
+        <td class="user-email">{{ u.email }}</td>
+        <td class="user-status" data-status="{{ u.account_status }}">
+          {{ 'Suspended' if u.account_status == 'suspended' else 'Active' }}
+        </td>
+        <td class="user-actions">
+          {% if u.is_admin %}
+            <span class="text-muted">&mdash;</span>
+          {% elif u.account_status == 'active' %}
+            {# Active -> offer the destructive Suspend (gated by confirm()). #}
+            <button type="button"
+                    class="btn btn-danger btn-sm js-admin-action"
+                    data-action="suspend"
+                    data-url="/api/admin/users/{{ u.id }}/suspend"
+                    data-destructive="true"
+                    data-confirm="Suspend this user? They will be unable to log in.">
+              Suspend
+            </button>
+            <noscript>
+              <form method="post" action="/admin/users/{{ u.id }}/suspend" class="d-inline">
+                <button type="submit" class="btn btn-danger btn-sm">Suspend</button>
+              </form>
+            </noscript>
+          {% else %}
+            {# Suspended -> offer the non-destructive Reinstate (no confirm). #}
+            <button type="button"
+                    class="btn btn-success btn-sm js-admin-action"
+                    data-action="reinstate"
+                    data-url="/api/admin/users/{{ u.id }}/reinstate">
+              Reinstate
+            </button>
+            <noscript>
+              <form method="post" action="/admin/users/{{ u.id }}/reinstate" class="d-inline">
+                <button type="submit" class="btn btn-success btn-sm">Reinstate</button>
+              </form>
+            </noscript>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p id="no-users">No users to display.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

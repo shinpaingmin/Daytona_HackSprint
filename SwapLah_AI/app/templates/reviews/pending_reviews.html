@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pending reviews — SwapLah AI</title>
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="/">SwapLah AI</a>
+    </div>
+  </nav>
+
+  <main class="container py-4" style="max-width: 720px;">
+
+    {# ── US-40: transactions still awaiting a review from me ── #}
+    <h1 class="h3 mb-1">Pending reviews</h1>
+    <p class="text-muted mb-4">Completed deals you haven't reviewed yet.</p>
+
+    {% if pending %}
+      <div class="list-group pending-reviews">
+        {% for txn in pending %}
+          {# AC4: the whole row links to the US-29 form for THIS transaction #}
+          <a class="list-group-item list-group-item-action py-3"
+             href="{{ url_for('reviews.leave_review_page', transaction_id=txn.id) }}"
+             data-transaction-id="{{ txn.id }}">
+            <div class="d-flex justify-content-between align-items-start">
+              <div>
+                <strong class="listing-title">{{ txn.listing_title }}</strong>
+                <div class="text-muted small">
+                  with <span class="other-party">{{ txn.other_party_name }}</span>
+                </div>
+              </div>
+              <div class="text-end">
+                <small class="text-muted txn-date">{{ (txn.transaction_date | string)[:10] }}</small>
+                <div class="small text-primary">Leave a review →</div>
+              </div>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      {# AC3: exact empty-state wording from the US-40 test plan #}
+      <div class="card">
+        <div class="card-body text-center text-muted py-5 empty-state">
+          You're all caught up — no reviews pending.
+        </div>
+      </div>
+    {% endif %}
+
+  </main>
+</body>
+</html>

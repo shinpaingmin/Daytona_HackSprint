@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% block title %}Reports · Admin | SwapLah AI{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Reports Management</h1>
+
+{# Plain-form fallback outcome (JS-off path flashes here after a redirect). #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">
+      {{ message }}
+    </div>
+  {% endfor %}
+{% endwith %}
+
+{# JS enhancement writes any in-place action error here (US-45 AC6). #}
+<div id="admin-error" class="alert alert-danger d-none" role="alert"></div>
+
+{% if reports %}
+<div class="table-responsive">
+  <table class="table align-middle" id="reports-table">
+    <thead>
+      <tr>
+        <th>Listing</th>
+        <th>Reporter</th>
+        <th>Reason</th>
+        <th>Description</th>
+        <th>Submitted</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in reports %}
+      <tr data-report-row data-report-id="{{ r.id }}">
+        <td class="report-listing">{{ r.listing_title }}</td>
+        <td class="report-reporter">{{ r.reporter_name }}</td>
+        <td class="report-reason">{{ r.reason }}</td>
+        <td class="report-description">{{ r.description }}</td>
+        <td class="report-submitted">{{ r.submitted_at }}</td>
+        <td class="report-status" data-status="{{ r.status }}">{{ r.status }}</td>
+        <td class="report-actions">
+          {% if r.status == 'PENDING' %}
+            {# Enhanced controls: type="button" so they cannot act without the
+               script — the destructive one is gated by the shared confirm(). #}
+            <button type="button"
+                    class="btn btn-danger btn-sm js-admin-action"
+                    data-action="remove"
+                    data-url="/api/admin/reports/{{ r.id }}/remove"
+                    data-destructive="true"
+                    data-confirm="Delete this listing? It will be removed from public view.">
+              Delete Listing
+            </button>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm js-admin-action"
+                    data-action="dismiss"
+                    data-url="/api/admin/reports/{{ r.id }}/dismiss">
+              Dismiss Report
+            </button>
+            {# Plain-form fallback for when JavaScript is disabled. #}
+            <noscript>
+              <form method="post" action="/admin/reports/{{ r.id }}/remove"
+                    class="d-inline">
+                <button type="submit" class="btn btn-danger btn-sm">Delete Listing</button>
+              </form>
+              <form method="post" action="/admin/reports/{{ r.id }}/dismiss"
+                    class="d-inline">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Dismiss Report</button>
+              </form>
+            </noscript>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p id="no-reports">No reports to review.</p>
+{% endif %}
+
+{# ── US-50 (Reviews & Trust epic): reports against REVIEWS, shown in the same
+   panel per the story's DoD. Display-only for now — admin actions on review
+   reports are a later story. Added by the reviews epic; the listing-reports
+   table above is untouched. ── #}
+<h2 class="h5 mt-4 mb-3">Reported reviews</h2>
+{% if review_reports %}
+<div class="table-responsive">
+  <table class="table align-middle" id="review-reports-table">
+    <thead>
+      <tr>
+        <th>Review</th>
+        <th>Review author</th>
+        <th>Reporter</th>
+        <th>Reason</th>
+        <th>Description</th>
+        <th>Submitted</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for vr in review_reports %}
+      <tr data-review-report-row data-review-report-id="{{ vr.id }}">
+        <td class="review-report-review">#{{ vr.review_id }}</td>
+        <td class="review-report-author">{{ vr.review_author_name }}</td>
+        <td class="review-report-reporter">{{ vr.reporter_name }} (id {{ vr.reporter_id }})</td>
+        <td class="review-report-reason">{{ vr.reason }}</td>
+        <td class="review-report-description">{{ vr.description }}</td>
+        <td class="review-report-submitted">{{ vr.submitted_at }}</td>
+        <td class="review-report-status" data-status="{{ vr.status }}">{{ vr.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p id="no-review-reports" class="text-muted">No reported reviews.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

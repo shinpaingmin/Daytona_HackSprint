@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard | SwapLah AI{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Welcome back, {{ display_name }}!</h1>
+<p class="text-muted">
+  You're logged in to SwapLah AI. Use the links above to manage your account, or
+  head to the marketplace to browse, buy, sell, and swap items with other
+  NYP students.
+</p>
+
+<div class="row g-3 mt-2">
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h5 card-title">Marketplace</h2>
+        <p class="card-text">Search by item and budget. Try &ldquo;calculator under $20&rdquo;.</p>
+        <a href="/listings" class="btn btn-outline-primary btn-sm">Browse Listings</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h5 card-title">Sell an Item</h2>
+        <p class="card-text">Start with a photo, review the details and choose a price or swap.</p>
+        <a href="/listings/new" class="btn btn-outline-primary btn-sm">Create a Listing</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h5 card-title">My Account</h2>
+        <p class="card-text">View and update your profile details.</p>
+        <a href="/account" class="btn btn-outline-primary btn-sm">Go to My Account</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

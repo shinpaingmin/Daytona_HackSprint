@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% block title %}My Account | SwapLah AI{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 auth-card">
+    <h1 class="h3 mb-4">My Account</h1>
+
+    <div id="account-success" class="alert alert-success d-none" role="alert"></div>
+    <div id="account-error" class="alert alert-danger d-none" role="alert"></div>
+
+    <form id="account-form" novalidate>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="student_id" class="form-label">Student ID</label>
+          <input type="text" class="form-control field-readonly" id="student_id" readonly>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="email" class="form-label">Email</label>
+          <input type="email" class="form-control field-readonly" id="email" readonly>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="first_name" class="form-label">First Name</label>
+          <input type="text" class="form-control" id="first_name" name="first_name" required>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="last_name" class="form-label">Last Name</label>
+          <input type="text" class="form-control" id="last_name" name="last_name" required>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label for="display_name" class="form-label">Display Name</label>
+        <input type="text" class="form-control" id="display_name" name="display_name"
+               required maxlength="50">
+      </div>
+      <div class="mb-3">
+        <label for="contact_number" class="form-label">Contact Number</label>
+        <input type="tel" class="form-control" id="contact_number" name="contact_number" required>
+        <div class="form-text">Singapore mobile number, e.g. 91234567.</div>
+      </div>
+      <button type="submit" class="btn btn-primary" id="account-submit">Save changes</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const errorBox = document.getElementById('account-error');
+    const successBox = document.getElementById('account-success');
+
+    function showError(message) {
+      successBox.classList.add('d-none');
+      errorBox.textContent = message;
+      errorBox.classList.remove('d-none');
+    }
+
+    function showSuccess(message) {
+      errorBox.classList.add('d-none');
+      successBox.textContent = message;
+      successBox.classList.remove('d-none');
+    }
+
+    async function loadProfile() {
+      try {
+        const resp = await fetch('/profile', { cache: 'no-store' });
+        if (resp.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
+        const body = await resp.json();
+        document.getElementById('student_id').value = body.student_id;
+        document.getElementById('email').value = body.email;
+        document.getElementById('first_name').value = body.first_name;
+        document.getElementById('last_name').value = body.last_name;
+        document.getElementById('display_name').value = body.display_name;
+        document.getElementById('contact_number').value = body.contact_number;
+      } catch (err) {
+        showError('Could not load your profile. Please refresh the page.');
+      }
+    }
+
+    document.getElementById('account-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = {
+        first_name: document.getElementById('first_name').value.trim(),
+        last_name: document.getElementById('last_name').value.trim(),
+        display_name: document.getElementById('display_name').value.trim(),
+        contact_number: document.getElementById('contact_number').value.trim(),
+      };
+
+      const submitBtn = document.getElementById('account-submit');
+      submitBtn.disabled = true;
+
+      try {
+        const resp = await fetch('/api/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        const body = await resp.json().catch(() => ({}));
+
+        if (resp.status === 401) {
+          showError('Your session has expired. Please log in again.');
+          setTimeout(() => { window.location.href = '/login'; }, 1500);
+          return;
+        }
+        if (!resp.ok) {
+          showError(body.message || 'Could not update your profile.');
+          return;
+        }
+
+        showSuccess('Profile updated successfully.');
+      } catch (err) {
+        showError('Could not reach the server. Please try again.');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    loadProfile();
+  })();
+</script>
+{% endblock %}

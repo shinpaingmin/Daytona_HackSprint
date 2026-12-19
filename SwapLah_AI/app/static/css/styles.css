@@ -1,0 +1,169 @@
+/* SwapLah shared styles — Terracotta & Cream color scheme
+   Primary: #C4623A (terracotta)
+   Accent:  #E8A93B (amber)
+   Background: #FBF6EE (warm cream)
+   Text: #2B2320 (near-black brown)
+   Bootstrap 5 (CDN) does the heavy lifting. See app/templates/base.html. */
+
+:root {
+  --sw-primary: #C4623A;
+  --sw-primary-hover: #a8502f;
+  --sw-accent: #E8A93B;
+  --sw-accent-hover: #d4952e;
+  --sw-bg: #FBF6EE;
+  --sw-text: #2B2320;
+  --sw-navbar-bg: #2B2320;
+  --sw-card-bg: #ffffff;
+  --sw-border: #e0d6cc;
+  --sw-muted: #6b5e54;
+}
+
+body {
+  background-color: var(--sw-bg);
+  color: var(--sw-text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+/* --- Navbar --- */
+.navbar {
+  background-color: var(--sw-navbar-bg) !important;
+  border-bottom: 3px solid var(--sw-primary);
+}
+
+.navbar-brand {
+  color: var(--sw-accent) !important;
+  font-weight: 700;
+  font-size: 1.4rem;
+  font-style: italic;
+}
+
+.navbar-brand:hover {
+  color: #f0bc55 !important;
+}
+
+.navbar .btn-outline-secondary {
+  color: #f5f0ea;
+  border-color: #f5f0ea;
+}
+
+.navbar .btn-outline-secondary:hover {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+.navbar .btn-outline-dark {
+  color: var(--sw-accent);
+  border-color: var(--sw-accent);
+}
+
+.navbar .btn-outline-dark:hover {
+  background-color: var(--sw-accent);
+  border-color: var(--sw-accent);
+  color: var(--sw-navbar-bg);
+}
+
+.navbar .btn-outline-primary {
+  color: #f5f0ea;
+  border-color: #f5f0ea;
+}
+
+.navbar .btn-outline-primary:hover {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+.navbar .btn-primary {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+.navbar .btn-primary:hover {
+  background-color: var(--sw-primary-hover);
+  border-color: var(--sw-primary-hover);
+}
+
+.navbar .btn-outline-danger {
+  color: #f5f0ea;
+  border-color: var(--sw-primary);
+}
+
+.navbar .btn-outline-danger:hover {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+/* --- Buttons (global) --- */
+.btn-primary {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+.btn-primary:hover, .btn-primary:focus {
+  background-color: var(--sw-primary-hover);
+  border-color: var(--sw-primary-hover);
+  color: #fff;
+}
+
+.btn-outline-primary {
+  color: var(--sw-primary);
+  border-color: var(--sw-primary);
+}
+
+.btn-outline-primary:hover, .btn-outline-primary:focus {
+  background-color: var(--sw-primary);
+  border-color: var(--sw-primary);
+  color: #fff;
+}
+
+/* --- Cards --- */
+.card {
+  background-color: var(--sw-card-bg);
+  border: 1px solid var(--sw-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px rgba(43, 35, 32, 0.06);
+}
+
+.card-title { color: var(--sw-primary); }
+
+/* --- Auth card --- */
+.auth-card {
+  max-width: 480px;
+  margin: 0 auto;
+  background-color: var(--sw-card-bg);
+  padding: 2rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--sw-border);
+  box-shadow: 0 4px 16px rgba(43, 35, 32, 0.08);
+}
+
+/* --- Forms --- */
+.form-control:focus {
+  border-color: var(--sw-primary);
+  box-shadow: 0 0 0 0.2rem rgba(196, 98, 58, 0.2);
+}
+
+.form-label { color: var(--sw-text); font-weight: 500; }
+
+/* --- Links --- */
+a { color: var(--sw-primary); }
+a:hover { color: var(--sw-primary-hover); }
+
+/* --- Alerts --- */
+.alert-info { background-color: #fdf3e0; border-color: var(--sw-accent); color: #6b4c0a; }
+.alert-danger { background-color: #fde8e2; border-color: var(--sw-primary); color: #6b2a1a; }
+.alert-success { background-color: #e8f5e4; border-color: #6abf69; color: #2d5a2c; }
+
+/* --- Misc --- */
+.text-muted { color: var(--sw-muted) !important; }
+h1, h2, h3, h4, h5, h6 { color: var(--sw-text); }
+#flash-message:not(.d-none) { margin-bottom: 1.5rem; }
+.field-readonly { background-color: #f0ebe4; }
+
+.forgot-password-link { font-size: 0.875rem; }
+.forgot-password-link a { color: var(--sw-primary); text-decoration: none; }
+.forgot-password-link a:hover { text-decoration: underline; color: var(--sw-primary-hover); }

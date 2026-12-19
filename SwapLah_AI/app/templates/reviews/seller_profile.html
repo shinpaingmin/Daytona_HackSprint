@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ seller.display_name }} — Seller Profile | SwapLah AI</title>
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <style>
+    .star-filled { color: #f59e0b; }
+    .star-empty  { color: #d1d5db; }
+  </style>
+</head>
+<body>
+  {# ── Navigation placeholder — integrate with team's base template ── #}
+  <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="/">SwapLah AI</a>
+    </div>
+  </nav>
+
+  <main class="container py-4">
+
+    {# ── US-10 AC1: Seller header ── #}
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <div>
+        <h1 class="h3 mb-0">{{ seller.display_name }}</h1>
+        <p class="text-muted mb-0">Seller profile</p>
+      </div>
+    </div>
+
+    {# ── US-10 AC1/AC2/AC3 + US-30: Rating summary ── #}
+    <div class="card mb-4">
+      <div class="card-body">
+        {% if average_rating is not none %}
+          <span class="display-6 fw-bold">{{ "%.1f"|format(average_rating) }}</span>
+          <span class="text-muted ms-2">/ 5.0</span>
+          <span class="ms-3 text-muted">{{ review_count }} review{% if review_count != 1 %}s{% endif %}</span>
+
+          {# ── US-30 AC1/AC2: per-star rating breakdown ── #}
+          <div class="rating-breakdown mt-3">
+            {% for star in [5, 4, 3, 2, 1] %}
+              <div class="d-flex align-items-center gap-2 mb-1" data-star="{{ star }}">
+                <small class="text-muted text-nowrap" style="width: 2.5rem;">{{ star }} ★</small>
+                <div class="progress flex-grow-1" style="height: 8px;"
+                     role="progressbar" aria-label="{{ star }} star reviews"
+                     aria-valuenow="{{ rating_breakdown[star] }}"
+                     aria-valuemin="0" aria-valuemax="{{ review_count }}">
+                  <div class="progress-bar bg-warning"
+                       style="width: {{ (rating_breakdown[star] / review_count * 100) | round(1) }}%"></div>
+                </div>
+                <small class="text-muted tier-count text-end" style="width: 2rem;">{{ rating_breakdown[star] }}</small>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          {# US-10 AC3 / US-30 AC3 / US-49 AC5: no reviews — N/A + count 0 #}
+          <p class="mb-0 text-muted">No ratings yet.</p>
+          <small class="text-muted">Average: N/A · <span class="review-count">0 reviews</span></small>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ── US-20: Sort + Filter controls (shown whenever the seller has reviews,
+       so a zero-match filter can still be cleared) ── #}
+    {% if review_count %}
+    <form method="get" class="row g-2 mb-4">
+      <div class="col-auto">
+        <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="newest" {% if request.args.get('sort','newest')=='newest' %}selected{% endif %}>Newest first</option>
+          <option value="oldest" {% if request.args.get('sort')=='oldest' %}selected{% endif %}>Oldest first</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <select name="rating" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All ratings</option>
+          {% for star in [5,4,3,2,1] %}
+            <option value="{{ star }}"
+              {% if request.args.get('rating')|string == star|string %}selected{% endif %}>
+              {{ star }} ★
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if request.args.get('rating') %}
+        <div class="col-auto">
+          <a href="{{ url_for('reviews.seller_profile', seller_id=seller.id) }}"
+             class="btn btn-sm btn-outline-secondary">Clear filter</a>
+        </div>
+      {% endif %}
+    </form>
+    {% endif %}
+
+    {# ── US-09 AC4 / US-10 AC1: Review list ── #}
+    {% if reviews %}
+      {% for r in reviews %}
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+              <strong>{{ r.reviewer_name if r.reviewer_name else 'Anonymous' }}</strong>
+              <small class="text-muted">{{ (r.created_at | string)[:10] }}</small>
+            </div>
+            {# Star display #}
+            <div class="my-1">
+              {% for i in range(1, 6) %}
+                <span class="{% if i <= r.rating %}star-filled{% else %}star-empty{% endif %}">★</span>
+              {% endfor %}
+            </div>
+            <p class="mb-0">
+              {{ r.comment if r.comment else 'No comment.' }}
+            </p>
+
+            {# ── US-39: the seller's single public response, beneath the review ── #}
+            {% if r.response_text %}
+              <div class="review-response border-start border-3 rounded bg-light p-2 ps-3 mt-2"
+                   data-review-id="{{ r.id }}">
+                <div class="d-flex justify-content-between align-items-start">
+                  <small class="fw-bold">Response from {{ seller.display_name }}</small>
+                  <small class="text-muted">{{ (r.response_date | string)[:10] }}</small>
+                </div>
+                <p class="mb-0 response-text">{{ r.response_text }}</p>
+              </div>
+            {% elif session.get('user_id') == seller.id %}
+              {# Reviewed seller viewing their own profile: offer the one-time
+                 respond form (POSTs to the US-39 API, which stays the source
+                 of truth for ownership/duplicate/length rules). #}
+              <form class="respond-form mt-2" data-review-id="{{ r.id }}">
+                <textarea class="form-control form-control-sm response-input" rows="2"
+                          maxlength="500" placeholder="Post one public response to this review…"
+                          aria-label="Response to this review"></textarea>
+                <div class="respond-error alert alert-danger d-none py-1 px-2 mt-1 mb-0"
+                     role="alert" aria-live="polite"></div>
+                <button type="submit" class="btn btn-sm btn-outline-primary mt-1">
+                  Post response
+                </button>
+              </form>
+            {% endif %}
+
+            {# ── US-50: report an inappropriate review (not your own) ── #}
+            {% if session.get('user_id') != r.reviewer_id %}
+              <div class="mt-2">
+                <button type="button"
+                        class="btn btn-sm btn-link text-muted p-0 report-toggle"
+                        data-review-id="{{ r.id }}">Report review</button>
+                <form class="report-form d-none mt-2" data-review-id="{{ r.id }}">
+                  <select class="form-select form-select-sm report-reason"
+                          aria-label="Report reason" style="max-width: 16rem;">
+                    <option value="">Select a reason…</option>
+                    {% for reason in report_reasons %}
+                      <option value="{{ reason }}">{{ reason }}</option>
+                    {% endfor %}
+                  </select>
+                  <textarea class="form-control form-control-sm mt-2 report-description"
+                            rows="2" maxlength="1000"
+                            placeholder="Describe the problem with this review…"
+                            aria-label="Report description"></textarea>
+                  <div class="report-error alert alert-danger d-none py-1 px-2 mt-1 mb-0"
+                       role="alert" aria-live="polite"></div>
+                  <button type="submit" class="btn btn-sm btn-outline-danger mt-1">
+                    Submit report
+                  </button>
+                </form>
+                <div class="report-success alert alert-success d-none py-1 px-2 mt-1 mb-0"
+                     role="alert" aria-live="polite"></div>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    {% elif review_count %}
+      {# Seller has reviews, but none match the active sort/rating filter (US-20) #}
+      <p class="text-muted">No reviews match the selected filter.</p>
+    {% else %}
+      {# US-10 AC3 — seller has no reviews at all #}
+      <p class="text-muted">No reviews yet.</p>
+    {% endif %}
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      // US-50: toggle + submit a review report; API errors shown in place.
+      document.querySelectorAll('.report-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const form = btn.parentElement.querySelector('.report-form');
+          form.classList.toggle('d-none');
+        });
+      });
+      document.querySelectorAll('.report-form').forEach(function (form) {
+        form.addEventListener('submit', async function (event) {
+          event.preventDefault();
+          const errorBox = form.querySelector('.report-error');
+          errorBox.classList.add('d-none');
+          try {
+            const resp = await fetch('/api/reviews/' + form.dataset.reviewId + '/report', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                reason: form.querySelector('.report-reason').value,
+                description: form.querySelector('.report-description').value,
+              }),
+            });
+            if (resp.status === 201) {
+              const wrapper = form.parentElement;
+              form.classList.add('d-none');
+              wrapper.querySelector('.report-toggle').classList.add('d-none');
+              const okBox = wrapper.querySelector('.report-success');
+              okBox.textContent = 'Report submitted — an admin will take a look.';
+              okBox.classList.remove('d-none');
+              return;
+            }
+            const body = await resp.json().catch(() => null);
+            errorBox.textContent = (body && body.error) ||
+              'Could not submit report (HTTP ' + resp.status + ').';
+            errorBox.classList.remove('d-none');
+          } catch (err) {
+            errorBox.textContent = 'Network error — please try again.';
+            errorBox.classList.remove('d-none');
+          }
+        });
+      });
+
+      // US-39: submit a seller response inline; API errors shown in place.
+      document.querySelectorAll('.respond-form').forEach(function (form) {
+        form.addEventListener('submit', async function (event) {
+          event.preventDefault();
+          const errorBox = form.querySelector('.respond-error');
+          errorBox.classList.add('d-none');
+          try {
+            const resp = await fetch('/api/reviews/' + form.dataset.reviewId + '/response', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ response_text: form.querySelector('.response-input').value }),
+            });
+            if (resp.status === 201) {
+              window.location.reload();
+              return;
+            }
+            const body = await resp.json().catch(() => null);
+            errorBox.textContent = (body && body.error) ||
+              'Could not post response (HTTP ' + resp.status + ').';
+            errorBox.classList.remove('d-none');
+          } catch (err) {
+            errorBox.textContent = 'Network error — please try again.';
+            errorBox.classList.remove('d-none');
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

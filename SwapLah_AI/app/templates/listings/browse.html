@@ -1,0 +1,316 @@
+{% extends 'base.html' %}
+{% block title %}Browse Listings | SwapLah AI{% endblock %}
+{% block head %}
+<style>
+  .listing-img { height: 160px; object-fit: cover; background: #f1f3f5; width: 100%; }
+  .listing-img-placeholder { height: 160px; background: #f1f3f5; }
+  .card-title  { font-size: 1rem; }
+  /* US-37 AC4: highlight a filter control while it has an active value. */
+  .form-select.filter-active { border-color: #0d6efd; box-shadow: 0 0 0 .15rem rgba(13,110,253,.25); }
+  #active-filters .btn-close { font-size: .6rem; }
+  /* US-47 AC1: the whole card opens the details page. */
+  .listing-card { cursor: pointer; transition: box-shadow .15s ease-in-out; }
+  .listing-card:hover { box-shadow: 0 .25rem .75rem rgba(0,0,0,.12); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h1 class="h3 mb-0">Browse Listings</h1>
+  <a href="/listings/new" class="btn btn-primary">+ Sell an item</a>
+</div>
+
+{# ── US-16 search, US-17 category filter, US-27 sort controls ── #}
+<form id="controls" class="row g-2 mb-4" onsubmit="return false;">
+  <div class="col-12 col-md">
+    <input id="search" type="search" class="form-control"
+           placeholder="Try calculator under $30">
+  </div>
+  <div class="col-auto">
+    <select id="category" class="form-select">
+      <option value="">All categories</option>
+      <option>Textbooks</option>
+      <option>Electronics</option>
+      <option>Furniture</option>
+      <option>Clothing</option>
+      <option>Stationery</option>
+      <option>Lab Equipment</option>
+      <option>Others</option>
+    </select>
+  </div>
+  {# ── US-37: condition filter (clearable independently of category) ── #}
+  <div class="col-auto">
+    <select id="condition" class="form-select">
+      <option value="">Any condition</option>
+      <option>New</option>
+      <option>Like New</option>
+      <option>Good</option>
+      <option>Fair</option>
+    </select>
+  </div>
+  {# ── US-27 AC1–AC3: sort dropdown ── #}
+  <div class="col-auto">
+    <select id="sort" class="form-select">
+      <option value="date_desc">Newest first</option>
+      <option value="date_asc">Oldest first</option>
+      <option value="price_asc">Price: low to high</option>
+      <option value="price_desc">Price: high to low</option>
+    </select>
+  </div>
+</form>
+
+{# ── US-37 AC4: active-filter badges, each cleared individually via its × ── #}
+<div id="active-filters" class="d-flex flex-wrap align-items-center gap-2 mb-3"></div>
+
+<div id="status" class="text-muted mb-3"></div>
+<div id="grid" class="row g-3"></div>
+
+{# ── US-47/AC4: empty state ── #}
+<div id="empty" class="text-center text-muted py-5 d-none">
+  <div class="display-6 mb-2">🛒</div>
+  <p class="mb-0" id="empty-msg">No listings are currently available.</p>
+</div>
+
+{# ── US-47/AC2: pagination controls (hidden when only one page) ── #}
+<nav aria-label="Listings pages">
+  <ul id="pagination" class="pagination justify-content-center mt-4"></ul>
+</nav>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // The logged-in user's id (null when signed out). Used only to decide which
+  // cards show Edit/Delete buttons — the APIs still enforce ownership (403).
+  // Parsed from a JSON string so the server value drops in without tripping
+  // the editor's JS parser on the Jinja braces.
+  const CURRENT_USER_ID = JSON.parse('{{ current_user_id | tojson | safe }}');
+
+  const PER_PAGE = 10;            // US-47/AC2: 10 listings per page
+  let currentPage = 1;
+
+  const grid = document.getElementById('grid');
+  const statusEl = document.getElementById('status');
+  const emptyEl = document.getElementById('empty');
+  const paginationEl = document.getElementById('pagination');
+  const activeFiltersEl = document.getElementById('active-filters');
+  const controls = ['search', 'category', 'condition', 'sort'].map(id => document.getElementById(id));
+
+  // US-37: filters the buyer can clear one at a time. `sort` is deliberately
+  // excluded — it is an ordering, not a filter, so clearing "all filters"
+  // (US-37 AC2) never touches it. Each entry maps a control id to the label
+  // shown on its badge.
+  const FILTERS = [
+    { id: 'search', label: 'Search' },
+    { id: 'category', label: 'Category' },
+    { id: 'condition', label: 'Condition' },
+  ];
+
+  // Clear a single filter without disturbing the others (US-37 AC1), then
+  // refresh from the first page. Clearing when nothing is set is harmless
+  // (US-37 AC3) — the control simply stays empty.
+  function clearFilter(id) {
+    document.getElementById(id).value = '';
+    reloadFromFirstPage();
+  }
+
+  // Render a badge per active filter and highlight active dropdowns (US-37 AC4).
+  // With no active filters the bar is empty, so the buyer sees the full list
+  // and no filters remain indicated (US-37 AC2).
+  function renderActiveFilters() {
+    activeFiltersEl.innerHTML = '';
+    FILTERS.forEach(({ id, label }) => {
+      const el = document.getElementById(id);
+      const value = el.value.trim();
+      if (el.tagName === 'SELECT') {
+        el.classList.toggle('filter-active', value !== '');
+      }
+      if (!value) return;
+
+      const badge = document.createElement('span');
+      badge.className = 'badge text-bg-primary d-inline-flex align-items-center gap-2';
+      badge.append(`${label}: ${value}`);
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'btn-close btn-close-white';
+      clearBtn.setAttribute('aria-label', `Clear ${label} filter`);
+      clearBtn.addEventListener('click', () => clearFilter(id));
+
+      badge.appendChild(clearBtn);
+      activeFiltersEl.appendChild(badge);
+    });
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  function formatDate(value) {
+    if (!value) return '';
+    const d = new Date(value.replace(' ', 'T') + 'Z');
+    return isNaN(d) ? '' : d.toLocaleDateString();
+  }
+
+  // Price shows as a dollar amount, or the label for Free / Swap Only listings.
+  function formatPrice(listing) {
+    if (listing.price_type === 'free') return 'Free';
+    if (listing.price_type === 'swap') return 'Swap Only';
+    return '$' + Number(listing.price).toFixed(2);
+  }
+
+  // Resolve a listing's image reference to a URL. Uploaded images are stored as
+  // bare filenames served by /uploads/<file>; an absolute URL is used as-is.
+  function imageUrl(image) {
+    if (!image) return null;
+    return /^https?:\/\//i.test(image) ? image : '/uploads/' + encodeURIComponent(image);
+  }
+
+  function imageHtml(listing) {
+    const url = imageUrl(listing.image);
+    if (!url) {
+      return `<div class="listing-img-placeholder d-flex align-items-center
+                          justify-content-center text-muted small">No image</div>`;
+    }
+    // onerror falls back to a placeholder if the file is missing.
+    return `<img class="listing-img" src="${escapeHtml(url)}" alt="${escapeHtml(listing.title)}"
+                 onerror="this.outerHTML='<div class=\\'listing-img-placeholder d-flex align-items-center justify-content-center text-muted small\\'>No image</div>'">`;
+  }
+
+  function cardHtml(listing) {
+    const owned = CURRENT_USER_ID !== null && listing.seller_id === CURRENT_USER_ID;
+    // Owner actions live inside the clickable card, so each stops propagation so
+    // Edit/Delete don't also trigger the card's navigation to the details page.
+    const ownerActions = owned
+      ? `<div class="d-flex gap-2 mt-2">
+           <a class="btn btn-outline-secondary btn-sm" href="/listings/${listing.id}/edit"
+              onclick="event.stopPropagation()">Edit</a>
+           <button class="btn btn-outline-danger btn-sm"
+                   onclick="event.stopPropagation(); deleteListing(${listing.id})">Delete</button>
+         </div>`
+      : '';
+    const dateHtml = listing.created_at
+      ? `<p class="text-muted small mb-0">${escapeHtml(formatDate(listing.created_at))}</p>`
+      : '';
+    // ── US-47/AC1: the whole card opens the Listing Details page ──
+    return `
+      <div class="col-6 col-md-4 col-lg-3" id="listing-${listing.id}">
+        <div class="card h-100 listing-card" role="button" tabindex="0"
+             onclick="location.href='/listings/${listing.id}'"
+             onkeydown="if (event.key === 'Enter') location.href='/listings/${listing.id}'">
+          ${imageHtml(listing)}
+          <div class="card-body">
+            <h2 class="card-title">${escapeHtml(listing.title)}</h2>
+            <p class="mb-1 fw-bold">${escapeHtml(formatPrice(listing))}</p>
+            <p class="text-muted small mb-1">${escapeHtml(listing.category)}
+              · ${escapeHtml(listing.condition)}</p>
+            ${dateHtml}
+            ${ownerActions}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ── US-47/AC2: build Previous | 1 2 3 … | Next controls ──
+  function renderPagination(page, pages) {
+    if (pages <= 1) { paginationEl.innerHTML = ''; return; }
+    const item = (label, target, { disabled = false, active = false } = {}) =>
+      `<li class="page-item ${disabled ? 'disabled' : ''} ${active ? 'active' : ''}">
+         <button class="page-link" ${disabled ? 'tabindex="-1"' : ''}
+                 onclick="goToPage(${target})">${label}</button>
+       </li>`;
+    let html = item('Previous', page - 1, { disabled: page <= 1 });
+    for (let p = 1; p <= pages; p++) html += item(p, p, { active: p === page });
+    html += item('Next', page + 1, { disabled: page >= pages });
+    paginationEl.innerHTML = html;
+  }
+
+  function goToPage(page) {
+    currentPage = page;
+    loadListings();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function hasActiveFilters() {
+    return FILTERS.some(({ id }) => document.getElementById(id).value.trim() !== '');
+  }
+
+  async function loadListings() {
+    const params = new URLSearchParams();
+    const search = document.getElementById('search').value.trim();
+    const category = document.getElementById('category').value;
+    const condition = document.getElementById('condition').value;
+    const sort = document.getElementById('sort').value;
+    if (search) params.set('search', search);
+    if (category) params.set('category', category);
+    if (condition) params.set('condition', condition);
+    if (sort) params.set('sort', sort);
+    params.set('page', currentPage);
+    params.set('limit', PER_PAGE);
+
+    renderActiveFilters();
+    statusEl.textContent = 'Loading…';
+    const resp = await fetch('/api/listings?' + params.toString());
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      statusEl.textContent = body.error || 'Failed to load listings.';
+      grid.innerHTML = '';
+      paginationEl.innerHTML = '';
+      emptyEl.classList.add('d-none');
+      return;
+    }
+
+    const { listings, total, page, pages } = await resp.json();
+    currentPage = page;
+
+    if (total === 0) {
+      grid.innerHTML = '';
+      statusEl.textContent = '';
+      paginationEl.innerHTML = '';
+      document.getElementById('empty-msg').textContent = hasActiveFilters()
+        ? 'No listings match your filters.'
+        : 'No listings are currently available.';
+      emptyEl.classList.remove('d-none');
+      return;
+    }
+
+    emptyEl.classList.add('d-none');
+    statusEl.textContent = `${total} listing(s) · page ${page} of ${pages}`;
+    grid.innerHTML = listings.map(cardHtml).join('');
+    renderPagination(page, pages);
+  }
+
+  // ── US-26: soft-delete a listing the viewer owns ──
+  async function deleteListing(id) {
+    if (!confirm('Delete this listing? It will no longer appear on the marketplace.')) {
+      return;
+    }
+    const resp = await fetch('/api/listings/' + id, { method: 'DELETE' });
+    if (resp.ok) {
+      loadListings();  // refresh so counts and pagination stay correct
+    } else if (resp.status === 401) {
+      alert('Please log in to delete your listing.');
+    } else if (resp.status === 403) {
+      alert('You can only delete your own listings.');
+    } else {
+      alert('Could not delete the listing. Please try again.');
+    }
+  }
+
+  function debounce(fn, ms) {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), ms);
+    };
+  }
+
+  // Changing any filter/sort returns to the first page (US-47).
+  function reloadFromFirstPage() { currentPage = 1; loadListings(); }
+  controls.forEach(el => el.addEventListener('change', reloadFromFirstPage));
+  document.getElementById('search').addEventListener('input', debounce(reloadFromFirstPage, 300));
+
+  loadListings();
+</script>
+{% endblock %}

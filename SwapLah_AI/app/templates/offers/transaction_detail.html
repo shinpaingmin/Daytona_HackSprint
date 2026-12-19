@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}Transaction Details | SwapLah AI{% endblock %}
+
+{% block content %}
+<a href="/transactions" class="d-inline-block mb-3">&larr; Back to Transaction History</a>
+<h1 class="h3 mb-4">Transaction Details</h1>
+
+{# ── Loading state ── #}
+<div id="loading" class="text-muted py-5 text-center">Loading transaction details…</div>
+
+{# ── Not-found / error state (US-42 AC5/AC6: no details ever exposed) ── #}
+<div id="error" class="alert alert-danger d-none" role="alert"></div>
+
+{# ── Detail card ── #}
+<div id="detail-wrap" class="d-none">
+  <div class="card">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <h2 id="listing-title" class="h4 mb-0"></h2>
+        <span id="status-badge" class="badge text-bg-success text-uppercase"></span>
+      </div>
+      <p id="listing-description" class="text-muted"></p>
+
+      <dl class="row mb-0">
+        <dt class="col-sm-4">Transaction Type</dt>
+        <dd class="col-sm-8" id="transaction-type"></dd>
+
+        <dt class="col-sm-4" id="amount-label">Agreed Price</dt>
+        <dd class="col-sm-8" id="amount-value"></dd>
+
+        <dt class="col-sm-4 d-none" id="swap-label">Swapped Item</dt>
+        <dd class="col-sm-8 d-none" id="swap-value"></dd>
+
+        <dt class="col-sm-4">Buyer</dt>
+        <dd class="col-sm-8" id="buyer-name"></dd>
+
+        <dt class="col-sm-4">Seller</dt>
+        <dd class="col-sm-8" id="seller-name"></dd>
+
+        <dt class="col-sm-4">Date</dt>
+        <dd class="col-sm-8" id="transaction-date"></dd>
+      </dl>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const TRANSACTION_ID = {{ transaction_id }};
+
+  function show(id) { document.getElementById(id).classList.remove('d-none'); }
+  function hide(id) { document.getElementById(id).classList.add('d-none'); }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  function renderDetail(txn) {
+    hide('loading');
+
+    document.getElementById('listing-title').textContent = txn.listing_title;
+    document.getElementById('listing-description').textContent = txn.listing_description || '';
+    document.getElementById('transaction-type').textContent = txn.transaction_type_label;
+    document.getElementById('buyer-name').textContent = txn.buyer_name;
+    document.getElementById('seller-name').textContent = txn.seller_name;
+    document.getElementById('transaction-date').textContent =
+      txn.transaction_date ? txn.transaction_date.slice(0, 10) : '';
+    // US-43: status shown clearly (PENDING/COMPLETED/CANCELLED) — the
+    // stored value stays lowercase, this is a display-only uppercase via
+    // CSS text-transform.
+    document.getElementById('status-badge').textContent = txn.status;
+
+    if (txn.transaction_type === 'swap') {
+      hide('amount-label');
+      hide('amount-value');
+      show('swap-label');
+      show('swap-value');
+      const swapParts = [txn.swap_listing_title];
+      if (txn.swap_listing_condition) swapParts.push(txn.swap_listing_condition);
+      if (txn.swap_listing_category) swapParts.push(txn.swap_listing_category);
+      document.getElementById('swap-value').textContent = swapParts.join(' — ');
+    } else {
+      document.getElementById('amount-value').textContent =
+        '$' + Number(txn.amount).toFixed(2);
+    }
+
+    show('detail-wrap');
+  }
+
+  async function loadDetail() {
+    let resp;
+    try {
+      resp = await fetch(`/api/transactions/${TRANSACTION_ID}`);
+    } catch (e) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent =
+        'Could not load this transaction. Please try again.';
+      return;
+    }
+
+    if (resp.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    if (resp.status === 404) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent =
+        'Transaction not found.';
+      return;
+    }
+    if (!resp.ok) {
+      hide('loading');
+      show('error');
+      document.getElementById('error').textContent =
+        'Something went wrong loading this transaction.';
+      return;
+    }
+
+    const data = await resp.json();
+    renderDetail(data);
+  }
+
+  loadDetail();
+</script>
+{% endblock %}

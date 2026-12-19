@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" width="400" height="320" role="img" aria-label="Casio FX-991EX Calculator">
+  <rect width="400" height="320" fill="#e6f4ea"/>
+  <g transform="translate(200 145)">
+    <rect x="-60" y="-95" width="120" height="190" rx="12" fill="#37474f"/>
+    <rect x="-45" y="-80" width="90" height="45" rx="4" fill="#c5e1a5"/>
+    <text x="40" y="-48" font-family="Consolas, monospace" font-size="20" fill="#33691e" text-anchor="end">991EX</text>
+    <g fill="#eceff1">
+      <rect x="-45" y="-22" width="24" height="18" rx="3"/>
+      <rect x="-12" y="-22" width="24" height="18" rx="3"/>
+      <rect x="21" y="-22" width="24" height="18" rx="3"/>
+      <rect x="-45" y="4"  width="24" height="18" rx="3"/>
+      <rect x="-12" y="4"  width="24" height="18" rx="3"/>
+      <rect x="21" y="4"  width="24" height="18" rx="3"/>
+      <rect x="-45" y="30" width="24" height="18" rx="3"/>
+      <rect x="-12" y="30" width="24" height="18" rx="3"/>
+      <rect x="21" y="30" width="24" height="18" rx="3" fill="#ff8f00"/>
+      <rect x="-45" y="56" width="24" height="18" rx="3"/>
+      <rect x="-12" y="56" width="24" height="18" rx="3"/>
+      <rect x="21" y="56" width="24" height="18" rx="3"/>
+    </g>
+  </g>
+  <text x="200" y="292" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="600" fill="#202124" text-anchor="middle">Calculator</text>
+</svg>

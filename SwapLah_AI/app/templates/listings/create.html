@@ -1,0 +1,212 @@
+{% extends 'base.html' %}
+{% block title %}Sell an Item | SwapLah AI{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <h1 class="h3 mb-4">Sell an Item</h1>
+
+    <div id="create-success" class="alert alert-success d-none" role="alert"></div>
+    <div id="create-error" class="alert alert-danger d-none" role="alert"></div>
+
+    {# novalidate: let the server (US-06 AC2) own required-field validation so the
+       error wording matches the API and the UI test can read it. #}
+    <form id="listing-form" novalidate enctype="multipart/form-data">
+      <section class="card shadow-sm mb-4 p-4">
+        <label for="image" class="h5">Start with a photo</label>
+        <p class="small text-muted">{% if config.LOCAL_DEMO %}Local demo. Photos are cleaned on this computer. Enter listing details manually.{% else %}Daytona cleans your photo and Qwen suggests a listing.{% endif %} Avoid personal details in the frame.</p>
+        <input type="file" class="form-control" id="image" accept="image/jpeg,image/png,image/webp">
+        <img id="preview" hidden class="rounded mt-3" style="max-height:240px;object-fit:contain" alt="Processed listing photo">
+        <div class="mt-2 small" id="progress" role="status">JPEG, PNG or WebP under 5 MB. You set the price.</div>
+      </section>
+      <div class="mb-3">
+        <label for="title" class="form-label">Title</label>
+        <input type="text" class="form-control" id="title" name="title" required>
+      </div>
+
+      <div class="mb-3">
+        <label for="description" class="form-label">Description</label>
+        <textarea class="form-control" id="description" name="description"
+                  rows="4" required></textarea>
+      </div>
+
+      {# Price can be a fixed amount, Free, or Swap Only (requirement i). #}
+      <div class="mb-3">
+        <label class="form-label d-block">Price</label>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-fixed" value="fixed" checked>
+            <label class="form-check-label" for="pt-fixed">Fixed</label>
+          </div>
+          <div class="input-group" style="max-width: 180px;">
+            <span class="input-group-text">S$</span>
+            <input type="number" class="form-control" id="price" name="price"
+                   min="0.01" step="0.01" placeholder="0.00">
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-free" value="free">
+            <label class="form-check-label" for="pt-free">Free</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-swap" value="swap">
+            <label class="form-check-label" for="pt-swap">Swap Only</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="category" class="form-label">Category</label>
+          <select class="form-select" id="category" name="category" required>
+            <option value="" selected disabled>Choose…</option>
+            {% for category in categories %}
+            <option value="{{ category }}">{{ category }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="condition" class="form-label">Condition</label>
+          <select class="form-select" id="condition" name="condition" required>
+            <option value="" selected disabled>Choose…</option>
+            {% for condition in conditions %}
+            <option value="{{ condition }}">{{ condition }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary" id="create-submit" disabled>
+          Confirm and publish
+        </button>
+        <a href="/listings" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById('listing-form');
+    const errorBox = document.getElementById('create-error');
+    const successBox = document.getElementById('create-success');
+    const submitBtn = document.getElementById('create-submit');
+    const priceInput = document.getElementById('price');
+
+    const picker = document.getElementById('image');
+    const status = document.getElementById('progress');
+    const preview = document.getElementById('preview');
+    let photo;
+    let suggested = {};
+    picker.addEventListener('change', async () => {
+      const file = picker.files[0];
+      photo = null;
+      submitBtn.disabled = true;
+      preview.hidden = true;
+      errorBox.classList.add('d-none');
+      const keys = ['title', 'description', 'category', 'condition'];
+      for (const key of keys) {
+        const field = form.elements[key];
+        if (field.value === suggested[key]) field.value = '';
+      }
+      suggested = {};
+      if (!file) {
+        status.textContent = 'Choose a photo to continue.';
+        return;
+      }
+      picker.disabled = true;
+      status.textContent = '{% if config.LOCAL_DEMO %}Processing locally...{% else %}Cleaning your photo in Daytona and drafting with Qwen...{% endif %}';
+      const data = new FormData();
+      data.set('image', file);
+      try {
+        const response = await fetch('/api/listings/draft', {method:'POST', body:data});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Please try again.');
+        photo = await (await fetch(body.photo)).blob();
+        preview.src = body.photo;
+        preview.hidden = false;
+        for (const key of keys) {
+          const field = form.elements[key];
+          if (!field.value && body.fields[key]) {
+            field.value = suggested[key] = body.fields[key];
+          }
+        }
+        status.textContent = body.fields.title
+          ? 'Review the draft and check the condition. ' + (suggested.condition ? body.fields.evidence : '')
+          : 'Photo ready. No AI draft available. Enter the details below.';
+        submitBtn.disabled = false;
+      } catch (err) {
+        picker.value = '';
+        status.textContent = 'Choose a photo to retry.';
+        showError(err.message);
+      } finally {
+        picker.disabled = false;
+      }
+    });
+
+    // Only a Fixed listing takes a numeric price; disable the amount for
+    // Free / Swap Only so it isn't required or submitted.
+    function syncPriceInput() {
+      const type = form.querySelector('input[name="price_type"]:checked').value;
+      const fixed = type === 'fixed';
+      priceInput.disabled = !fixed;
+      if (!fixed) priceInput.value = '';
+    }
+    form.querySelectorAll('input[name="price_type"]').forEach(
+      (radio) => radio.addEventListener('change', syncPriceInput)
+    );
+    syncPriceInput();
+
+    function showError(message) {
+      successBox.classList.add('d-none');
+      errorBox.textContent = message;
+      errorBox.classList.remove('d-none');
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.classList.add('d-none');
+      successBox.classList.add('d-none');
+
+      // Send as multipart/form-data so the uploaded photo rides along; the
+      // create API (US-06) accepts either JSON or a form body.
+      if (!photo || submitBtn.disabled) return;
+      const payload = new FormData(form);
+      payload.set('image', photo, 'listing.jpg');
+      picker.disabled = true;
+      submitBtn.disabled = true;
+
+      try {
+        const resp = await fetch('/api/listings', {
+          method: 'POST',
+          body: payload,
+        });
+        const body = await resp.json().catch(() => ({}));
+
+        if (resp.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!resp.ok) {
+          showError(body.error || 'Could not create your listing.');
+          picker.disabled = false;
+          submitBtn.disabled = false;
+          return;
+        }
+
+        successBox.textContent = 'Listing created! Redirecting to the marketplace…';
+        successBox.classList.remove('d-none');
+        setTimeout(() => { window.location.href = '/listings'; }, 1000);
+      } catch (err) {
+        picker.disabled = false;
+        showError('Could not reach the server. Please try again.');
+        submitBtn.disabled = false;
+      }
+    });
+  })();
+</script>
+{% endblock %}

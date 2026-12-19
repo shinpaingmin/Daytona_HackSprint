@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}Edit Listing | SwapLah AI{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <h1 class="h3 mb-4">Edit Listing</h1>
+
+    <div id="edit-success" class="alert alert-success d-none" role="alert"></div>
+    <div id="edit-error" class="alert alert-danger d-none" role="alert"></div>
+
+    {# Prefilled from the listing's current values (server-rendered). Image is
+       not editable via US-07, so it's shown for reference only. #}
+    <form id="listing-form" novalidate data-listing-id="{{ listing.id }}">
+      <div class="mb-3">
+        <label for="title" class="form-label">Title</label>
+        <input type="text" class="form-control" id="title" name="title"
+               value="{{ listing.title }}" required>
+      </div>
+
+      <div class="mb-3">
+        <label for="description" class="form-label">Description</label>
+        <textarea class="form-control" id="description" name="description"
+                  rows="4" required>{{ listing.description }}</textarea>
+      </div>
+
+      {# Price can be a fixed amount, Free, or Swap Only (requirement i). #}
+      <div class="mb-3">
+        <label class="form-label d-block">Price</label>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-fixed" value="fixed"
+                   {% if listing.price_type == 'fixed' %}checked{% endif %}>
+            <label class="form-check-label" for="pt-fixed">Fixed</label>
+          </div>
+          <div class="input-group" style="max-width: 180px;">
+            <span class="input-group-text">S$</span>
+            <input type="number" class="form-control" id="price" name="price"
+                   min="0.01" step="0.01" value="{{ '%.2f'|format(listing.price) }}">
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-free" value="free"
+                   {% if listing.price_type == 'free' %}checked{% endif %}>
+            <label class="form-check-label" for="pt-free">Free</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="price_type"
+                   id="pt-swap" value="swap"
+                   {% if listing.price_type == 'swap' %}checked{% endif %}>
+            <label class="form-check-label" for="pt-swap">Swap Only</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="category" class="form-label">Category</label>
+          <select class="form-select" id="category" name="category" required>
+            {% for category in categories %}
+            <option value="{{ category }}"
+                    {% if category == listing.category %}selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="condition" class="form-label">Condition</label>
+          <select class="form-select" id="condition" name="condition" required>
+            {% for condition in conditions %}
+            <option value="{{ condition }}"
+                    {% if condition == listing.condition %}selected{% endif %}>{{ condition }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary" id="edit-submit">
+          Save changes
+        </button>
+        <a href="/listings" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById('listing-form');
+    const listingId = form.dataset.listingId;
+    const errorBox = document.getElementById('edit-error');
+    const successBox = document.getElementById('edit-success');
+    const submitBtn = document.getElementById('edit-submit');
+    const priceInput = document.getElementById('price');
+
+    // Only a Fixed listing takes a numeric price; disable the amount for
+    // Free / Swap Only so it isn't required or sent.
+    function syncPriceInput() {
+      const fixed = form.querySelector('input[name="price_type"]:checked').value === 'fixed';
+      priceInput.disabled = !fixed;
+    }
+    form.querySelectorAll('input[name="price_type"]').forEach(
+      (radio) => radio.addEventListener('change', syncPriceInput)
+    );
+    syncPriceInput();
+
+    function showError(message) {
+      successBox.classList.add('d-none');
+      errorBox.textContent = message;
+      errorBox.classList.remove('d-none');
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.classList.add('d-none');
+      successBox.classList.add('d-none');
+
+      const priceType = form.querySelector('input[name="price_type"]:checked').value;
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        price_type: priceType,
+        category: document.getElementById('category').value,
+        condition: document.getElementById('condition').value,
+      };
+      // Only send a numeric price for a Fixed listing.
+      if (priceType === 'fixed') {
+        payload.price = document.getElementById('price').value.trim();
+      }
+      submitBtn.disabled = true;
+
+      try {
+        const resp = await fetch('/api/listings/' + listingId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await resp.json().catch(() => ({}));
+
+        if (resp.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!resp.ok) {
+          showError(body.error || 'Could not update your listing.');
+          submitBtn.disabled = false;
+          return;
+        }
+
+        successBox.textContent = 'Listing updated! Redirecting to the marketplace…';
+        successBox.classList.remove('d-none');
+        setTimeout(() => { window.location.href = '/listings'; }, 1000);
+      } catch (err) {
+        showError('Could not reach the server. Please try again.');
+        submitBtn.disabled = false;
+      }
+    });
+  })();
+</script>
+{% endblock %}
