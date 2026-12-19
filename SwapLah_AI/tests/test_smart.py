@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import io
 from unittest.mock import Mock
 import pytest
@@ -94,9 +94,17 @@ def test_daytona_cleanup(monkeypatch):
     box.fs.download_file.assert_not_called()
 
 
-def test_vision_request(monkeypatch):
+@pytest.mark.parametrize("provider", ["nosana", "qwen"])
+def test_vision_request(monkeypatch, provider):
     import openai
-    monkeypatch.setenv('QWEN_API_KEY', 'test')
+    monkeypatch.delenv('NOSANA_API_KEY', raising=False)
+    if provider == 'nosana':
+        monkeypatch.delenv('QWEN_API_KEY', raising=False)
+        monkeypatch.delenv('NOSANA_BASE_URL', raising=False)
+        monkeypatch.setenv('NOSANA_API_KEY', 'test')
+        monkeypatch.setenv('NOSANA_VISION_MODEL', 'test-vision')
+    else:
+        monkeypatch.setenv('QWEN_API_KEY', 'test')
     client = Mock()
     monkeypatch.setattr(openai, 'OpenAI', Mock(return_value=client))
     create = client.chat.completions.create
@@ -105,6 +113,9 @@ def test_vision_request(monkeypatch):
     create.return_value.choices = [reply]
     url = 'data:image/jpeg;base64,example'
     fields = smart.suggest(url)
+    if provider == 'nosana':
+        assert openai.OpenAI.call_args.kwargs['base_url'] == 'https://inference.nosana.com/v1'
+        assert create.call_args.kwargs['model'] == 'test-vision'
     assert create.call_args.kwargs['messages'][0]['content'][1]['image_url']['url'] == url
     assert fields['condition'] == 'Fair' and fields['category'] == ''
     assert 'price' not in fields

@@ -13,7 +13,7 @@
     <form id="listing-form" novalidate enctype="multipart/form-data">
       <section class="card shadow-sm mb-4 p-4">
         <label for="image" class="h5">Start with a photo</label>
-        <p class="small text-muted">{% if config.LOCAL_DEMO %}Local demo. Photos are cleaned on this computer. Enter listing details manually.{% else %}Daytona cleans your photo and Qwen suggests a listing.{% endif %} Avoid personal details in the frame.</p>
+        <p class="small text-muted">{% if config.LOCAL_DEMO %}Local demo. Photos are cleaned on this computer. Enter listing details manually.{% else %}Daytona cleans your photo and AI suggests a listing.{% endif %} Avoid personal details in the frame.</p>
         <input type="file" class="form-control" id="image" accept="image/jpeg,image/png,image/webp">
         <img id="preview" hidden class="rounded mt-3" style="max-height:240px;object-fit:contain" alt="Processed listing photo">
         <div class="mt-2 small" id="progress" role="status">JPEG, PNG or WebP under 5 MB. You set the price.</div>
@@ -119,7 +119,7 @@
         return;
       }
       picker.disabled = true;
-      status.textContent = '{% if config.LOCAL_DEMO %}Processing locally...{% else %}Cleaning your photo in Daytona and drafting with Qwen...{% endif %}';
+      status.textContent = '{% if config.LOCAL_DEMO %}Processing locally...{% else %}Cleaning your photo in Daytona and drafting with AI...{% endif %}';
       const data = new FormData();
       data.set('image', file);
       try {
